@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Shesh besh coach</title>
-<meta name="description" content="Play shesh besh against the computer, with a coach and a new lesson every day.">
+<meta name="description" content="Play shesh besh against the computer or a friend, with a coach and a new lesson every day.">
 <meta name="robots" content="noindex">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-180.png">
@@ -76,6 +76,12 @@ ul.why li::before{content:"";position:absolute;left:2px;top:.5em;width:9px;heigh
 label.set{display:grid;gap:6px;font-weight:600}
 .errs{display:grid;gap:6px}.errs button{display:flex;justify-content:space-between;gap:10px;border:0;background:var(--soft);border-radius:10px;min-height:46px;padding:8px 12px;text-align:left}
 .errs button em{font-style:normal;color:var(--red);font-weight:700;white-space:nowrap}
+.how,.join{display:grid;gap:14px}.join{border-top:1px solid var(--line);padding-top:14px;gap:8px}
+.fld{font:inherit;font-weight:600;font-size:16px;width:100%;min-height:46px;padding:0 13px;border-radius:10px;border:1.5px solid var(--line);background:var(--soft);color:inherit}
+.pairrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}.pairrow label.set{grid-column:auto}.pairrow:has(label+label){grid-template-columns:repeat(2,minmax(0,1fr))}#cd{text-transform:uppercase;letter-spacing:.06em}#cd::placeholder{letter-spacing:.06em;opacity:.55}
+.code{font:400 clamp(30px,8vw,40px)/1 "Secular One",Assistant,sans-serif;letter-spacing:.05em;background:var(--soft);border-radius:12px;padding:16px;text-align:center;user-select:all;-webkit-user-select:all}
+.sub.bad{color:var(--red)}.errs em.go{color:var(--teal)}#op-name,#my-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#op-st{margin-left:auto}.links{display:flex;flex-wrap:wrap;gap:0 22px}.links .link{min-height:40px;padding-block:6px}
+@media(max-width:940px) and (orientation:portrait){#table.lobby .play{display:none}#table.lobby .coach{margin-top:8px}}
 #stats{display:grid;gap:18px}
 #stats .card{background:var(--panel);border-radius:16px;padding:20px}
 #stats h2{font-size:24px;margin-bottom:14px}
@@ -121,9 +127,9 @@ html{background:var(--bg);-webkit-text-size-adjust:100%;overscroll-behavior-y:no
 <div id="table">
   <div id="pair" aria-label="Your move and the better move"></div>
   <section class="play" aria-label="Board">
-    <div class="strip"><span class="dot" style="background:#a52a2f"></span><span>Computer</span><small id="op-pips"></small></div>
+    <div class="strip"><span class="dot" id="op-dot" style="background:#a52a2f"></span><span id="op-name">Computer</span><small id="op-pips"></small><small id="op-st"></small></div>
     <svg id="board" class="bd" viewBox="0 0 890 668" role="group" aria-label="Shesh besh board"></svg>
-    <div class="strip"><span class="dot" style="background:#fbf3df"></span><span>You</span><small id="my-pips"></small><div class="acts" id="acts"></div></div>
+    <div class="strip"><span class="dot" id="my-dot" style="background:#fbf3df"></span><span id="my-name">You</span><small id="my-pips"></small><div class="acts" id="acts"></div></div>
   </section>
   <aside class="coach" id="panel" aria-live="polite"></aside>
 </div>
@@ -135,6 +141,7 @@ html{background:var(--bg);-webkit-text-size-adjust:100%;overscroll-behavior-y:no
 <script src="weights.js"></script>
 <script src="coach.js"></script>
 <script src="lessons.js"></script>
+<script src="net.js"></script>
 <script src="app.js"></script>
 
 <script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}</script>

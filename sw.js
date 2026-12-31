@@ -1,5 +1,5 @@
 // Online: always the newest version. Offline (or a very slow connection): the saved copy.
-const V='shesh-2',F=['./','index.html','engine.js','weights.js','coach.js','lessons.js','app.js','manifest.webmanifest','icon-180.png','icon-192.png','icon-512.png','assistant-400.woff2','assistant-600.woff2','assistant-700.woff2','secular-400.woff2'];
+const V='shesh-3',F=['./','index.html','engine.js','weights.js','coach.js','lessons.js','net.js','app.js','manifest.webmanifest','icon-180.png','icon-192.png','icon-512.png','assistant-400.woff2','assistant-600.woff2','assistant-700.woff2','secular-400.woff2'];
 addEventListener('install',e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(F.map(u=>new Request(u,{cache:'reload'})))).then(()=>skipWaiting()))});
 addEventListener('activate',e=>{e.waitUntil((async()=>{
   const k=await caches.keys(),old=k.includes('shesh-1');
