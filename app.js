@@ -306,7 +306,21 @@ const setting = o => { P.set = { ...P.set, ...o, t: Date.now() }; Store.save(); 
 const seg = (id, list, on) => `<div class="seg mini" id="${id}">${list.map((l, i) => `<button id="${id}-${i}" aria-pressed="${on === i}">${l}</button>`).join('')}</div>`;
 const wireSeg = (id, n, f) => { for (let i = 0; i < n; i++) $(id + '-' + i).onclick = () => { for (let k = 0; k < n; k++) $(id + '-' + k).setAttribute('aria-pressed', k === i); f(i); }; };
 const nameBox = (id, label, v = '') => `<label class="set" for="${id}">${label}<input class="fld" id="${id}" maxlength="16" autocomplete="off" value="${esc(v)}"></label>`;
-const lobby = () => $('table').classList.add('lobby'); // menus: phones hide the board so the form is on top
+/* the win chance at the top: always from the left player's side, and always assuming good play from here on */
+let wpTok = 0;
+function chance(b, turn, dice) {
+  if (!BG.mine(b)) return 1; if (!BG.theirs(b)) return 0;
+  const v = turn > 0 ? b : BG.flip(b); let p;
+  if (dice) { let be = -9; for (const [, q] of BG.boards(v, dice[0], dice[1]).map(q => [BG.after0(q), q]).sort((x, y) => y[0] - x[0]).slice(0, 5)) { const o = BG.inv(BG.ply1(BG.flip(q))), e = BG.eq(o); if (e > be) { be = e; p = o[0]; } } } else p = BG.ply1(v)[0];
+  return turn > 0 ? p : 1 - p;
+}
+function winBar(b, turn, dice, names = ['You', 'Computer'], known) {
+  const t = ++wpTok; b = Int8Array.from(b); $('wp-a').textContent = names[0]; $('wp-b').textContent = names[1]; $('wp').hidden = false; document.querySelector('main').classList.add('bar');
+  setTimeout(() => { if (t !== wpTok) return; const p = known ?? chance(b, turn, dice), done = !BG.mine(b) || !BG.theirs(b), n = done ? Math.round(p) * 100 : Math.max(1, Math.min(99, Math.round(p * 100)));
+    $('wp-l').textContent = n + '%'; $('wp-r').textContent = 100 - n + '%'; $('wp-i').style.width = n + '%'; $('wp').setAttribute('aria-label', `Chance to win: ${names[0]} ${n}%, ${names[1]} ${100 - n}%`); }, 0);
+}
+function noBar() { wpTok++; $('wp').hidden = true; document.querySelector('main').classList.remove('bar'); }
+const lobby = () => { noBar(); $('table').classList.add('lobby'); }; // menus: phones hide the board so the form is on top
 const toTop = () => { if (innerWidth <= 940) scrollTo(0, 0); };
 function startScreen(msg = '') {
   G = null; Board.face(false); strips(); Board.set(BG.start()); Board.dice(); acts(); lobby(); toTop();
@@ -339,12 +353,12 @@ async function newGame() {
   const r = ++run; G = { b: BG.start(), turn: 1, dice: null, lvl: P.set.lvl, log: [], id: 'g' + Date.now(), n: 0, lost: 0 };
   Board.set(G.b); acts(); toTop(); let a, b; do { a = rnd(); b = rnd(); } while (a === b);
   gamePanel(`<h2>Who starts?</h2><p>You rolled <b>${a}</b>, the computer rolled <b>${b}</b>. ${a > b ? 'You start' : 'The computer starts'} with both dice, ${Math.max(a, b)}-${Math.min(a, b)}.</p>`);
-  Board.dice(1, [a, b]); G.turn = a > b ? 1 : -1; G.dice = [a, b]; keep(); await wait(1500); if (!alive(r)) return;
+  Board.dice(1, [a, b]); G.turn = a > b ? 1 : -1; G.dice = [a, b]; keep(); winBar(G.b, G.turn, G.dice); await wait(1500); if (!alive(r)) return;
   G.turn > 0 ? myMove() : opMove();
 }
 function resume(g) { ++run; Board.face(false); strips(); G = { ...g, b: Int8Array.from(g.b) }; Board.set(G.b); Board.dice(); if (G.turn < 0) opMove(); else if (G.dice) myMove(); else myRoll(); }
 function myRoll(note = '') {
-  const r = run; G.turn = 1; G.dice = null; keep();
+  const r = run; G.turn = 1; G.dice = null; keep(); winBar(G.b, 1, null);
   gamePanel(`${note}<h2>Your turn</h2><p class="sub">Roll the dice under the board, or press space.</p>`);
   acts([['Roll', async () => {
     acts(); for (let i = 0; i < (calm ? 1 : 6); i++) { Board.dice(1, [rnd(), rnd()].map((x, k) => k ? x : (x % 6) + 1)); await wait(60); if (!alive(r)) return; }
@@ -352,7 +366,7 @@ function myRoll(note = '') {
   }]]);
 }
 async function myMove() {
-  const r = run, d = G.dice, p = G.b;
+  const r = run, d = G.dice, p = G.b; winBar(p, 1, d);
   if (!Turn.legal(p, d[0] === d[1] ? [d[0], d[0], d[0], d[0]] : d).length) {
     Board.dice(1, d, [], ''); gamePanel(`<h2>No legal move</h2><p>You rolled ${d.join('-')} and nothing can move. The turn passes.</p>`); await wait(1700); if (!alive(r)) return; G.turn = -1; G.dice = null; keep(); opMove(); return;
   }
@@ -386,24 +400,24 @@ async function afterMove(b, path) {
   stopPanel(j, b);
 }
 function stopPanel(j, b) {
-  const list = [['Take it back', () => { G.retry = true; movePanel(); Turn.start(G.b, G.dice, afterMove); }], ['Keep my move', () => { G.retry = null; commit(b); }, 1]];
-  Board.dice(1, j.d);
+  const list = [['Take it back', () => { G.retry = true; winBar(G.b, 1, G.dice); movePanel(); Turn.start(G.b, G.dice, afterMove); }], ['Keep my move', () => { G.retry = null; commit(b); }, 1]];
+  Board.dice(1, j.d); winBar(b, -1, null, undefined, j.me.o[0]);
   panel.innerHTML = `<div class="verdict ${cls(j.grade)}"><b>${HEAD[j.grade]}</b>You rolled ${j.d.join('-')}. ${COACH.chances(j.best, j.me)}</div><div class="whys"><h3>Why it's better</h3>${why(j.R)}</div>${btns(list)}${askBox()}`;
   wireBtns(list); showPair(j); wireAsk(j);
 }
 function commit(b, note = '') { G.b = Int8Array.from(b); G.retry = null; Board.set(b); Board.dice(); G.turn = -1; G.dice = null; keep(); if (!BG.mine(G.b)) { over(true); return; } opMove(note); }
 async function opMove(note = '') {
-  const r = run; gamePanel(`${note}<h2>Computer's turn</h2>`); await wait(note ? 900 : 500); if (!alive(r)) return;
+  const r = run; gamePanel(`${note}<h2>Computer's turn</h2>`); winBar(G.b, -1, G.dice); await wait(note ? 900 : 500); if (!alive(r)) return;
   const d = G.dice || [rnd(), rnd()]; G.dice = d; keep();
   if (!calm) for (let i = 0; i < 6; i++) { Board.dice(-1, [rnd(), rnd()]); await wait(60); if (!alive(r)) return; }
-  Board.dice(-1, d, [], CALLS[Math.max(...d) + '-' + Math.min(...d)] || ''); await wait(650); if (!alive(r)) return;
+  Board.dice(-1, d, [], CALLS[Math.max(...d) + '-' + Math.min(...d)] || ''); winBar(G.b, -1, d); await wait(650); if (!alive(r)) return;
   const m = BG.pick(BG.flip(G.b), d[0], d[1], G.lvl), used = [];
   for (const s of m.path) { Board.step(-1, s.from, s.to); used.push(s.d); Board.dice(-1, d, used); await wait(calm ? 150 : 430); if (!alive(r)) return; }
   G.b = BG.flip(m.b); Board.set(G.b); G.dice = null; if (!BG.theirs(G.b)) { over(false); return; }
   myRoll(`${note}<p class="sub">Computer rolled ${d.join('-')}: ${m.path.length ? opText(m.path) : 'no legal move'}.</p>`);
 }
 function over(won) {
-  ++run; const mars = won ? BG.theirs(G.b) === 15 : BG.mine(G.b) === 15; Board.dice(); acts(); G.over = true;
+  ++run; const mars = won ? BG.theirs(G.b) === 15 : BG.mine(G.b) === 15; Board.dice(); acts(); G.over = true; winBar(G.b, 1, null);
   P.games[G.id] = { t: Date.now(), won, mars, lvl: G.lvl, n: G.n, lost: +G.lost.toFixed(3), e: G.log.length }; const g = G; keep(); const s = score();
   const list = [['Play again', newGame], ['Other games', () => startScreen(), 1]];
   const bad = g.log.slice().sort((a, b) => b.loss - a.loss).slice(0, 6);
@@ -429,7 +443,7 @@ function jput(k, v) { try { v ? localStorage.setItem(k, JSON.stringify(v)) : loc
 function strips(me = 'You', op = 'Computer', red = false, st = '') {
   $('my-name').textContent = me; $('op-name').textContent = op; $('op-st').textContent = st; $('my-dot').style.background = red ? '#a52a2f' : '#fbf3df'; $('op-dot').style.background = red ? '#fbf3df' : '#a52a2f';
 }
-function stopAll() { ++run; Turn.on = false; if (ana) ana.tok.dead = true; ana = null; netClose(); Board.clear(); acts(); document.title = TITLE; }
+function stopAll() { ++run; Turn.on = false; if (ana) ana.tok.dead = true; ana = null; netClose(); noBar(); Board.clear(); acts(); document.title = TITLE; }
 const TITLE = document.title;
 const opening = () => { let a, b; do { a = rnd(); b = rnd(); } while (a === b); return [a, b]; };
 const dub = d => d[0] === d[1] ? [d[0], d[0], d[0], d[0]] : d;
@@ -449,13 +463,14 @@ const worst = log => log.slice().sort((a, b) => b.loss - a.loss).slice(0, 5);
 
 /* same phone */
 let D = null;
+const duoBar = () => winBar(D.who ? BG.flip(D.b) : D.b, D.who ? -1 : 1, D.dice, D.names);
 const duoSave = () => jput(DK, D && { ...D, b: Array.from(D.b) });
 function duoNew(names, score) { stopAll(); const f = opening(); D = { b: BG.start(), who: f[0] > f[1] ? 0 : 1, dice: f, first: f, names, score, log: [], over: null, last: null, id: Date.now() }; duoSave(); duoShow(); toTop(); }
 function duoResume() { stopAll(); D = jget(DK); if (!D) { startScreen(); return; } D.b = Int8Array.from(D.b); duoShow(); }
 async function duoShow() {
   const r = ++run, me = D.names[D.who], op = D.names[1 - D.who]; acts();
   if (D.over) { duoOver(); return; }
-  Board.face(D.who === 1); Board.set(D.b); Board.dice(); strips(me, op, D.who === 1);
+  Board.face(D.who === 1); Board.set(D.b); Board.dice(); strips(me, op, D.who === 1); duoBar();
   const note = D.last ? `<p class="sub">${esc(op)} rolled ${D.last.d.join('-')}: ${D.last.path.length ? opText(D.last.path) : 'no legal move'}.</p>` : '';
   if (D.first) {
     Board.dice(1, D.dice); gamePanel(`<h2>${esc(me)} starts</h2><p>${esc(D.names[0])} rolled <b>${D.first[0]}</b>, ${esc(D.names[1])} rolled <b>${D.first[1]}</b>. The higher number starts and plays both dice.</p>`);
@@ -468,7 +483,7 @@ async function duoShow() {
   duoMove(r);
 }
 async function duoMove(r) {
-  const p = D.b, d = D.dice, w = D.who;
+  const p = D.b, d = D.dice, w = D.who; duoBar();
   if (!Turn.legal(p, dub(d)).length) { Board.dice(1, d); gamePanel(`<h2>No legal move</h2><p>${esc(D.names[w])} rolled ${d.join('-')} and nothing can move.</p>`); await wait(1900); if (!alive(r)) return; duoDone(p, []); return; }
   gamePanel(`<h2>${esc(D.names[w])} rolled ${d.join('-')}</h2><p class="sub">Tap a checker, then tap where it goes. You can also drag it.</p>`); Turn.onstep = null;
   Turn.start(p, d, (b, path) => { const g = D; review(p, d, b, path, m => { if (m && g.log) { g.log.push({ ...m, w }); if (D === g) duoSave(); if (!w) { P.miss['m' + m.t] = m; Store.save(); } } }); duoDone(b, path); });
@@ -479,7 +494,7 @@ function duoDone(b, path) {
   D.b = BG.flip(b); D.who = 1 - D.who; duoSave(); duoShow();
 }
 async function duoOver() {
-  const r = ++run, g = D, o = g.over, n = esc(g.names[o.w]); Board.face(o.w === 1); Board.set(g.b); Board.dice(); acts(); strips(g.names[o.w], g.names[1 - o.w], o.w === 1);
+  const r = ++run, g = D, o = g.over, n = esc(g.names[o.w]); Board.face(o.w === 1); Board.set(g.b); Board.dice(); acts(); strips(g.names[o.w], g.names[1 - o.w], o.w === 1); winBar(o.w ? BG.flip(g.b) : g.b, 1, null, g.names);
   const list = [['Play again', () => duoNew(g.names, g.score)], ['Other games', () => { jput(DK, null); D = null; stopAll(); startScreen(); }, 1]];
   const draw = done => { const L = [0, 1].map(w => worst(g.log.filter(m => m.w === w)));
     panel.innerHTML = `<h2>${n} wins${o.mars ? ' with a mars' : ''}!</h2><p>Score: ${esc(g.names[0])} ${g.score[0]}, ${esc(g.names[1])} ${g.score[1]}.</p>${done ? L.map((l, w) => l.length ? `<h3>${esc(g.names[w])}: worth another look</h3>${errList(l, 'er' + w)}` : `<p>${esc(g.names[w])} made no real mistakes.</p>`).join('') : '<p class="sub">The coach is going over the game…</p>'}${btns(list)}`;
@@ -572,7 +587,7 @@ async function netShow(prev) {
       for (const s of path) { if (!BG.canMove(at, s.from, s.d)) break; BG.doMove(at, s.from, s.d); Board.step(-1, s.from, s.to); used.push(s.d); Board.dice(-1, S.last.d, used); await wait(calm ? 150 : 430); if (!alive(r)) return; }
     }
   }
-  Board.set(seat(S)); Board.dice();
+  Board.set(seat(S)); Board.dice(); winBar(seat(S), S.turn === me ? 1 : -1, S.dice, ['You', pal()]);
   if (S.over) { netOver(); return; }
   if (S.first && !S.m) {
     const mine = S.turn === me, a = me === 'h' ? 0 : 1; Board.dice(mine ? 1 : -1, S.dice || S.first); gamePanel(`<h2>${mine ? 'You start' : esc(pal()) + ' starts'}</h2><p>You rolled <b>${S.first[a]}</b>, ${esc(pal())} rolled <b>${S.first[1 - a]}</b>. The higher number starts and plays both dice.</p>`);
@@ -588,7 +603,7 @@ async function netShow(prev) {
 }
 function netPanel(html, list = []) { gamePanel(html, list); const b = document.createElement('button'); b.className = 'link'; b.id = 'quit'; b.textContent = 'End this game'; b.onclick = () => netQuit(); $('menu').parentNode.append(b); }
 async function netMove(r) {
-  const S = N.S, me = N.role, p = seat(S), d = S.dice;
+  const S = N.S, me = N.role, p = seat(S), d = S.dice; winBar(p, 1, d, ['You', pal()]);
   if (!Turn.legal(p, dub(d)).length) { Board.dice(1, d); netPanel(`<h2>No legal move</h2><p>You rolled ${d.join('-')} and nothing can move. The turn passes.</p>`); await wait(1900); if (!alive(r)) return; push({ last: { r: me, d, path: [] }, m: S.m + 1, dice: null, turn: foe(me) }); netShow(); return; }
   netPanel(`<h2>You rolled ${d.join('-')}</h2><p class="sub">Tap a checker, then tap where it goes. You can also drag it.</p>`); Turn.onstep = null;
   Turn.start(p, d, (b, path) => {
@@ -696,7 +711,7 @@ function drawStats() {
   <div class="two"><div class="card"><h2>What costs you most</h2>${T.length ? `<div class="bars">${T.map(([k, n]) => `<div class="r"><div class="t"><span>${COACH.THEMES[k]}</span><span>${n}</span></div><div class="bar"><i style="width:${n / mx * 100}%"></i></div></div>`).join('')}</div>${fix >= 0 ? `<button class="link" id="st-fix">Open the lesson on this</button>` : ''}` : '<p>Play a game and your most common mistakes show up here.</p>'}</div>
   <div class="card"><h2>Weak moves per game</h2>${gs.length ? `<div class="bars">${gs.slice().reverse().map(g => `<div class="r"><div class="t"><span>${niceDay(dayKey(new Date(g.t)))}, ${g.vs ? 'against ' + esc(g.vs) : LV[g.lvl]}, ${g.won ? 'won' : 'lost'}</span><span>${g.e} of ${g.n} moves</span></div><div class="bar"><i style="width:${per(g) / top * 100}%"></i></div></div>`).join('')}</div>` : '<p>Finish a game to see how many of your moves could have been better. The bars should get shorter.</p>'}</div></div>
   <div class="card"><h2>Lessons</h2><div class="les">${LESSONS.map((l, i) => `<button id="le-${i}" class="${P.lessons[i] ? 'done' : ''}"${P.lessons[i] || i === nextLesson() ? '' : ' disabled'}><i></i><span>${i + 1}. ${esc(l.t)}</span></button>`).join('')}</div></div>
-  <div class="card"><h2>Where the advice comes from</h2><p>The lessons draw on the strategy articles below. Every practice answer was checked with GNU Backgammon, a well-known backgammon program. The coach in your games is a smaller engine that learned by playing itself, so on very close moves it can be wrong.</p><ul class="src">${Object.values(SOURCES).map(x => `<li><a href="${x[1]}" target="_blank" rel="noopener">${esc(x[0])}</a></li>`).join('')}</ul></div>`;
+  <div class="card"><h2>Where the advice comes from</h2><p>The lessons draw on the strategy articles below. Every practice answer was checked with GNU Backgammon, a well-known backgammon program. The coach in your games is a smaller engine that learned by playing itself and by studying positions scored by GNU Backgammon, so on very close moves it can still be wrong. The win chance at the top comes from the same engine and assumes both sides play well from here.</p><ul class="src">${Object.values(SOURCES).map(x => `<li><a href="${x[1]}" target="_blank" rel="noopener">${esc(x[0])}</a></li>`).join('')}</ul></div>`;
   LESSONS.forEach((l, i) => { $('le-' + i).onclick = () => { go('lesson', () => openLesson(i, !!P.lessons[i] || !!(P.days[dayKey()] && P.days[dayKey()].done))); }; });
   if ($('st-fix')) $('st-fix').onclick = () => go('lesson', () => openLesson(fix, true));
 }
